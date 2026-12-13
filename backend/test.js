@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+process.env.DEMO_DB=':memory:';
+process.env.DEMO_PORT='4191';
+const hosted=process.argv.includes('--hosted');
+if(hosted){
+ process.env.PORT='4191';
+ process.env.DEMO_PASSWORD=crypto.randomUUID();
+ await import('./cloud.js');
+}else await import('./local.js');
+const base='http://127.0.0.1:4191';
+async function request(path,body,token,expected=200){
+ const response=await fetch(base+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
+ const data=await response.json();
+ assert.equal(response.status,expected,JSON.stringify(data));
+ return data;
+}
+try{
+ assert.equal((await fetch(base)).status,200);
+ assert.equal((await fetch(base+'/health')).status,200);
+ if(hosted)await request('login',{email:'manager@demo.local',password:'Demo123!'},undefined,401);
+ const login=async role=>(await request('login',{email:role+'@demo.local',password:hosted?process.env.DEMO_PASSWORD:'Demo123!'})).token;
+ const c=await login('coordinator'),t=await login('technician'),m=await login('manager');
+ const get=token=>request('complaints',undefined,token);
+ const create=(system_id,code=201)=>request('complaints',{system_id,description:'Intermittent failure',priority:'High'},c,code);
+ const {id}=await create(1);
+ await create(1,409);
+ assert.equal((await get(t)).length,0);
+ const assign={technician_id:3,scheduled_at:'2026-12-15T11:00'};
+ const act=(action,token=c,params={},code=200,num=id)=>request('complaints/'+num+'/action',{action,note:'Test evidence',...params},token,code);
+ await act('assign',c,assign);
+ await act('start',t);
+ await act('parts',t);
+ await act('start',t);
+ await act('escalate',t);
+ await act('assign',c,assign);
+ await act('start',t);
+ await act('resolve',t);
+ await act('confirm',t,{},403);
+ await act('confirm',c,{note:''},400);
+ await act('reject');
+ assert.equal((await get(t)).length,0);
+ await act('assign',c,assign);
+ await act('start',t);
+ await act('resolve',t);
+ await act('confirm');
+ assert.equal((await get(m))[0].status,'CLOSED');
+ await act('reopen');
+ const row=(await get(m))[0];
+ assert.equal(row.reopens,1);
+ assert.ok(Math.abs(new Date(row.due_at)-Date.now()-86400000)<60000);
+ const detail=await request('complaints/'+id,undefined,m);
+ assert.equal(detail.visits.length,3);
+ assert.equal(detail.history.length,15);
+ const paid=(await create(3)).id;
+ await act('assign',c,assign,400,paid);
+ await act('approve',c,{charge:750},200,paid);
+ await act('assign',c,assign,200,paid);
+ await act('cancel',c,{},200,paid);
+ await request('customers',{name:'Sample',type:'Audio',coverage:'AMC',expiry:'2020-01-01'},c);
+ await create(4);
+ assert.equal((await get(m))[0].status,'AWAITING_APPROVAL');
+ console.log('Workflow checks passed');
+ process.exit(0);
+}catch(e){console.error(e);process.exit(1)}

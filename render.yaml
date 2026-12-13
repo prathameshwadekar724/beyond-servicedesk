@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: beyond-servicedesk
+    runtime: node
+    plan: free
+    buildCommand: npm ci --prefix backend && npm ci --prefix frontend --include=dev && npm run build --prefix frontend
+    startCommand: node backend/cloud.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.21.0"
+      - key: TZ
+        value: Asia/Kolkata
+      - key: VITE_HOSTED
+        value: "true"
+      - key: DEMO_PASSWORD
+        sync: false

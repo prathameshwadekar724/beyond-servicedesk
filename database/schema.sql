@@ -1,0 +1,10 @@
+CREATE DATABASE IF NOT EXISTS beyond_servicedesk;
+USE beyond_servicedesk;
+CREATE TABLE IF NOT EXISTS users(id INT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(100),email VARCHAR(150) UNIQUE,password_hash VARCHAR(255),role ENUM('manager','coordinator','technician') NOT NULL);
+CREATE TABLE IF NOT EXISTS customers(id INT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(100) NOT NULL,phone VARCHAR(30),address VARCHAR(255));
+CREATE TABLE IF NOT EXISTS systems(id INT AUTO_INCREMENT PRIMARY KEY,customer_id INT NOT NULL,type VARCHAR(100),coverage ENUM('Warranty','AMC','Paid') NOT NULL,expiry DATE,FOREIGN KEY(customer_id) REFERENCES customers(id));
+CREATE TABLE IF NOT EXISTS complaints(id INT AUTO_INCREMENT PRIMARY KEY,system_id INT NOT NULL,description TEXT NOT NULL,priority ENUM('Low','Normal','High') DEFAULT 'Normal',status VARCHAR(40) DEFAULT 'OPEN',coverage VARCHAR(20) NOT NULL,approved BOOLEAN DEFAULT FALSE,charge DECIMAL(10,2),technician_id INT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,due_at DATETIME NOT NULL,reopens INT DEFAULT 0,FOREIGN KEY(system_id) REFERENCES systems(id),FOREIGN KEY(technician_id) REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS visits(id INT AUTO_INCREMENT PRIMARY KEY,complaint_id INT NOT NULL,technician_id INT NOT NULL,scheduled_at DATETIME NOT NULL,notes TEXT,FOREIGN KEY(complaint_id) REFERENCES complaints(id),FOREIGN KEY(technician_id) REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS history(id INT AUTO_INCREMENT PRIMARY KEY,complaint_id INT NOT NULL,user_id INT NOT NULL,old_status VARCHAR(40),new_status VARCHAR(40),note TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(complaint_id) REFERENCES complaints(id),FOREIGN KEY(user_id) REFERENCES users(id));
+INSERT IGNORE INTO customers(id,name,phone,address) VALUES(1,'Demo Customer A','0000000001','Demo property A'),(2,'Demo Customer B','0000000002','Demo property B');
+INSERT IGNORE INTO systems(id,customer_id,type,coverage,expiry) VALUES(1,1,'Motorised curtains','Warranty','2028-01-01'),(2,1,'Home theatre','AMC','2028-01-01'),(3,2,'Lighting automation','Paid',NULL);
